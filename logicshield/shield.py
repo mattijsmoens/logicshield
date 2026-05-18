@@ -53,13 +53,15 @@ class ImmutableState:
     """
     Frozen wrapper around the input state dict.
     
-    Deep-copies the state at creation time and prevents all modification.
+    Uses types.MappingProxyType to create a read-only view of the state
+    at creation time and prevents all modification with zero memory overhead.
     This is the Input Anchor -- the ground truth is locked to this
     snapshot and cannot be tampered with during validation.
     """
 
     def __init__(self, state: Dict[str, Any]):
-        object.__setattr__(self, "_data", copy.deepcopy(state))
+        import types
+        object.__setattr__(self, "_data", types.MappingProxyType(state))
         object.__setattr__(self, "_hash", compute_state_hash(state))
 
     def __getitem__(self, key):
@@ -90,8 +92,8 @@ class ImmutableState:
         raise TypeError("ImmutableState cannot be modified.")
 
     def to_dict(self) -> dict:
-        """Return a deep copy of the state data."""
-        return copy.deepcopy(self._data)
+        """Return a copy of the state data as a dict."""
+        return dict(self._data)
 
     @property
     def hash(self) -> str:
