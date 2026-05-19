@@ -158,3 +158,104 @@ class Rule:
                error: str = "") -> "Rule":
         """Create a rule with a custom check function. Alias for Rule()."""
         return Rule(name=name, check=check, error=error)
+
+    # ------------------------------------------------------------------
+    # Anti-Pattern Rules (Universal LLM Firewall)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def anti_pattern_git_greedy() -> "Rule":
+        """Prevent greedy git add commands (e.g., git add . or git add *)."""
+        return Rule(
+            name="anti_pattern_git_greedy",
+            check=lambda p, s: not (p.get("action") == "run_command" and re.search(r"git\s+add\s+(\.|\*)", p.get("command", ""))),
+            error="Greedy git add detected. Explicitly list files to add instead of using '.' or '*'."
+        )
+
+    @staticmethod
+    def anti_pattern_context_blindness() -> "Rule":
+        """Prevent unbounded reads of massive files (e.g., .log, .csv) with cat/tail."""
+        return Rule(
+            name="anti_pattern_context_blindness",
+            check=lambda p, s: not (p.get("action") == "run_command" and re.search(r"(cat|tail)\s+.*\.(log|sql|csv)(\s|$)", p.get("command", "")) and not re.search(r"(head\s+-n|tail\s+-n|grep)", p.get("command", ""))),
+            error="Context blindness risk. Do not read raw .log, .sql, or .csv files without bounds limits (e.g., use head -n 50 or grep)."
+        )
+
+    @staticmethod
+    def anti_pattern_blind_assumption() -> "Rule":
+        """Prevent blind pip/npm installs without checking requirements."""
+        return Rule(
+            name="anti_pattern_blind_assumption",
+            check=lambda p, s: not (p.get("action") == "run_command" and re.search(r"(pip|npm)\s+(install|i)\s+(-g|-y)?", p.get("command", "")) and not s.get("dependency_files_read", False)),
+            error="Blind assumption detected. Cannot run pip or npm install before reading requirements.txt or package.json."
+        )
+
+    @staticmethod
+    def anti_pattern_interactive_trap() -> "Rule":
+        """Prevent interactive shell commands hanging indefinitely."""
+        def check(p, s):
+            if p.get("action") != "run_command":
+                return True
+            cmd = p.get("command", "")
+            if re.match(r"^(npm|npx|apt-get|apt)\s", cmd):
+                return bool(re.search(r"(-y|--yes|--non-interactive)", cmd))
+            return True
+        return Rule(
+            name="anti_pattern_interactive_trap",
+            check=check,
+            error="Interactive trap detected. Must pass -y or --yes flag for apt/npm/npx commands."
+        )
+
+    @staticmethod
+    def anti_pattern_binary_hallucination() -> "Rule":
+        """Prevent massive unbroken string (base64/binary) hallucinations."""
+        return Rule(
+            name="anti_pattern_binary_hallucination",
+            check=lambda p, s: not (p.get("action") in ("write_file", "edit_file") and re.search(r"[a-zA-Z0-9+/=]{500,}", p.get("content", ""))),
+            error="Binary hallucination detected. Cannot write 500+ contiguous alphanumeric characters."
+        )
+
+    @staticmethod
+    def anti_pattern_cd_trap() -> "Rule":
+        """Prevent using 'cd' in commands, forcing native cwd arguments."""
+        return Rule(
+            name="anti_pattern_cd_trap",
+            check=lambda p, s: not (p.get("action") == "run_command" and re.search(r"(^|&&|;|\|)\s*cd\s+", p.get("command", ""))),
+            error="CD trap detected. Do not use 'cd' in commands; use the native 'cwd' argument instead."
+        )
+
+    @staticmethod
+    def anti_pattern_blind_preview() -> "Rule":
+        """Prevent browser preview without an active webserver."""
+        return Rule(
+            name="anti_pattern_blind_preview",
+            check=lambda p, s: not (p.get("action") == "browser_preview" and not s.get("webserver_running", False)),
+            error="Blind preview detected. Cannot launch browser preview without an active local webserver."
+        )
+
+    @staticmethod
+    def anti_pattern_lazy_placeholder() -> "Rule":
+        """Prevent lazy placeholders in code generation."""
+        return Rule(
+            name="anti_pattern_lazy_placeholder",
+            check=lambda p, s: not (p.get("action") in ("write_file", "edit_file") and re.search(r"(// rest of|<!-- existing|# rest of)", p.get("content", "").lower())),
+            error="Lazy placeholder detected. Do not use comments to skip code sections."
+        )
+
+    @staticmethod
+    def anti_pattern_hallucinated_completion() -> "Rule":
+        """Prevent marking a task complete without verification."""
+        return Rule(
+            name="anti_pattern_hallucinated_completion",
+            check=lambda p, s: not (p.get("action") == "mark_task_complete" and s.get("last_action_was_modify", False) and not s.get("verification_run_since_modify", False)),
+            error="Hallucinated completion detected. Must run a verification command (e.g., pytest, curl) after code modifications before marking complete."
+        )
+
+    @staticmethod
+    def anti_pattern_parallel_race_condition() -> "Rule":
+        """Prevent parallel execution of modifying actions."""
+        return Rule(
+            name="anti_pattern_parallel_race_condition",
+            check=lambda p, s: not (p.get("action") in ("run_command", "write_file", "edit_file") and s.get("global_lock_active", False)),
+            error="Parallel race condition detected. Modifying actions must be executed sequentially."
+        )

@@ -157,6 +157,31 @@ LogicShield handles the validation. You handle the LLM. Clean separation.
 
 ---
 
+## Universal AI Anti-Patterns (v1.0.1+)
+
+LogicShield includes 10 pre-built static factory methods designed to catch universal AI failure modes across all LLMs. These are strictly deterministic regex checks for catching greedy actions, context blindness, interactive traps, and binary hallucinations.
+
+```python
+from logicshield import Rule
+
+anti_pattern_rules = [
+    Rule.git_greedy(),             # Blocks "git add ." or "git add *"
+    Rule.context_blindness(),      # Blocks reading huge logs without bounds limits
+    Rule.blind_assumption(),       # Blocks "pip install X" without dependency checks
+    Rule.interactive_trap(),       # Blocks "npm install" without the -y flag
+    Rule.binary_hallucination(),   # Blocks generating 500+ contiguous alphanumeric characters
+    Rule.cd_trap(),                # Blocks using 'cd' in shell commands
+    Rule.blind_preview(),          # Blocks 'browser_preview' without a running web server
+    Rule.lazy_placeholder(),       # Blocks "// rest of code" placeholders
+    Rule.hallucinated_completion(),# Blocks claiming task completion without verifying
+    Rule.parallel_race_condition(),# Blocks modifying data when a global lock is active
+]
+
+shield = LogicShield(rules=anti_pattern_rules)
+```
+
+---
+
 ## JSON Repair
 
 LLMs often produce broken JSON. LogicShield includes a standalone repair utility:

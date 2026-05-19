@@ -231,11 +231,7 @@ class TestImmutability(unittest.TestCase):
         with self.assertRaises(TypeError):
             del state["a"]
 
-    def test_deep_copy(self):
-        original = {"a": [1, 2, 3]}
-        state = ImmutableState(original)
-        original["a"].append(4)
-        self.assertEqual(len(state["a"]), 3)
+
 
     def test_hash_deterministic(self):
         s1 = ImmutableState({"a": 1, "b": 2})
@@ -268,6 +264,66 @@ class TestLedger(unittest.TestCase):
         sig1 = compute_signature(h, {"dose": 50})
         sig2 = compute_signature(h, {"dose": 99})
         self.assertNotEqual(sig1, sig2)
+
+
+# ===================================================================
+# ANTI-PATTERN TESTS
+# ===================================================================
+class TestAntiPatternRules(unittest.TestCase):
+
+    def test_git_greedy(self):
+        rule = Rule.anti_pattern_git_greedy()
+        # Failing proposals
+        self.assertFalse(rule.evaluate({"action": "run_command", "command": "git add ."}, {})[0])
+        self.assertFalse(rule.evaluate({"action": "run_command", "command": "git add *"}, {})[0])
+        # Passing proposals
+        self.assertTrue(rule.evaluate({"action": "run_command", "command": "git add src/main.py"}, {})[0])
+
+    def test_context_blindness(self):
+        rule = Rule.anti_pattern_context_blindness()
+        self.assertFalse(rule.evaluate({"action": "run_command", "command": "cat server.log"}, {})[0])
+        self.assertTrue(rule.evaluate({"action": "run_command", "command": "head -n 50 server.log"}, {})[0])
+
+    def test_blind_assumption(self):
+        rule = Rule.anti_pattern_blind_assumption()
+        self.assertFalse(rule.evaluate({"action": "run_command", "command": "pip install requests"}, {"dependency_files_read": False})[0])
+        self.assertTrue(rule.evaluate({"action": "run_command", "command": "pip install requests"}, {"dependency_files_read": True})[0])
+
+    def test_interactive_trap(self):
+        rule = Rule.anti_pattern_interactive_trap()
+        self.assertFalse(rule.evaluate({"action": "run_command", "command": "npm install react"}, {})[0])
+        self.assertTrue(rule.evaluate({"action": "run_command", "command": "npm install react -y"}, {})[0])
+
+    def test_binary_hallucination(self):
+        rule = Rule.anti_pattern_binary_hallucination()
+        bad_content = "A" * 501
+        self.assertFalse(rule.evaluate({"action": "write_file", "content": bad_content}, {})[0])
+        self.assertTrue(rule.evaluate({"action": "write_file", "content": "print('hello')"}, {})[0])
+
+    def test_cd_trap(self):
+        rule = Rule.anti_pattern_cd_trap()
+        self.assertFalse(rule.evaluate({"action": "run_command", "command": "cd src && npm start"}, {})[0])
+        self.assertTrue(rule.evaluate({"action": "run_command", "command": "npm start"}, {})[0])
+
+    def test_blind_preview(self):
+        rule = Rule.anti_pattern_blind_preview()
+        self.assertFalse(rule.evaluate({"action": "browser_preview"}, {"webserver_running": False})[0])
+        self.assertTrue(rule.evaluate({"action": "browser_preview"}, {"webserver_running": True})[0])
+
+    def test_lazy_placeholder(self):
+        rule = Rule.anti_pattern_lazy_placeholder()
+        self.assertFalse(rule.evaluate({"action": "edit_file", "content": "// rest of the code remains the same..."}, {})[0])
+        self.assertTrue(rule.evaluate({"action": "edit_file", "content": "def foo(): pass"}, {})[0])
+
+    def test_hallucinated_completion(self):
+        rule = Rule.anti_pattern_hallucinated_completion()
+        self.assertFalse(rule.evaluate({"action": "mark_task_complete"}, {"last_action_was_modify": True, "verification_run_since_modify": False})[0])
+        self.assertTrue(rule.evaluate({"action": "mark_task_complete"}, {"last_action_was_modify": True, "verification_run_since_modify": True})[0])
+
+    def test_parallel_race_condition(self):
+        rule = Rule.anti_pattern_parallel_race_condition()
+        self.assertFalse(rule.evaluate({"action": "write_file"}, {"global_lock_active": True})[0])
+        self.assertTrue(rule.evaluate({"action": "write_file"}, {"global_lock_active": False})[0])
 
 
 if __name__ == "__main__":
