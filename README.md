@@ -190,8 +190,24 @@ LLMs often produce broken JSON. LogicShield includes a standalone repair utility
 from logicshield import repair_json
 
 data = repair_json('```json\n{"temp": 72.5,}\n```')
-# Strips markdown fences, fixes trailing commas, handles single quotes
+# Strips markdown fences, fixes trailing commas, unquoted keys, comments,
+# and single-quoted JSON.
+
+# Apostrophes in prose are safe:
+repair_json('{"note": "don\'t exceed 100mg",}')
+# -> {'note': "don't exceed 100mg"}
 ```
+
+Repairs are applied least-destructive-first, and single-quote conversion is
+restricted to quotes in JSON structural position.
+
+> Before 1.0.2 this ran a blanket `'` → `"` substitution as the *first* repair,
+> so a response that was merely missing a comma but contained an apostrophe —
+> `{"note": "don't exceed 100mg",}` — had the apostrophe rewritten into a
+> double quote before the trivially-fixable trailing comma was ever addressed,
+> and became unrepairable. That is the shape of a real clinical or financial
+> note, which is exactly what the healthcare and finance examples above ask an
+> LLM to produce.
 
 ---
 

@@ -259,3 +259,59 @@ class Rule:
             check=lambda p, s: not (p.get("action") in ("run_command", "write_file", "edit_file") and s.get("global_lock_active", False)),
             error="Parallel race condition detected. Modifying actions must be executed sequentially."
         )
+
+    # ------------------------------------------------------------------
+    # Short aliases for the anti-pattern factories.
+    # These are the names used throughout the README and are kept as the
+    # public spelling; the anti_pattern_* names remain for compatibility.
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def git_greedy() -> "Rule":
+        """Alias for anti_pattern_git_greedy()."""
+        return Rule.anti_pattern_git_greedy()
+
+    @staticmethod
+    def context_blindness() -> "Rule":
+        """Alias for anti_pattern_context_blindness()."""
+        return Rule.anti_pattern_context_blindness()
+
+    @staticmethod
+    def blind_assumption() -> "Rule":
+        """Alias for anti_pattern_blind_assumption()."""
+        return Rule.anti_pattern_blind_assumption()
+
+    @staticmethod
+    def interactive_trap() -> "Rule":
+        """Alias for anti_pattern_interactive_trap()."""
+        return Rule.anti_pattern_interactive_trap()
+
+    @staticmethod
+    def binary_hallucination() -> "Rule":
+        """Alias for anti_pattern_binary_hallucination()."""
+        return Rule.anti_pattern_binary_hallucination()
+
+    @staticmethod
+    def cd_trap() -> "Rule":
+        """Alias for anti_pattern_cd_trap()."""
+        return Rule.anti_pattern_cd_trap()
+
+    @staticmethod
+    def blind_preview() -> "Rule":
+        """Alias for anti_pattern_blind_preview()."""
+        return Rule.anti_pattern_blind_preview()
+
+    @staticmethod
+    def lazy_placeholder() -> "Rule":
+        """Alias for anti_pattern_lazy_placeholder()."""
+        return Rule.anti_pattern_lazy_placeholder()
+
+    @staticmethod
+    def hallucinated_completion() -> "Rule":
+        """Alias for anti_pattern_hallucinated_completion()."""
+        return Rule.anti_pattern_hallucinated_completion()
+
+    @staticmethod
+    def parallel_race_condition() -> "Rule":
+        """Alias for anti_pattern_parallel_race_condition()."""
+        return Rule.anti_pattern_parallel_race_condition()

@@ -19,21 +19,28 @@ def repair_json(raw: str) -> dict:
     """
     Attempt to parse and repair malformed JSON from an LLM response.
     
-    Repair steps (applied in order):
+    Repair steps (applied in order, least destructive first):
         1. Strip markdown code fences
         2. Extract JSON object from surrounding text
         3. Try standard json.loads
-        4. Fix single quotes -> double quotes
-        5. Fix trailing commas
-        6. Fix unquoted keys
-        7. Strip comments
-    
+        4. Fix trailing commas
+        5. Fix unquoted keys
+        6. Strip comments
+        7. Fix single quotes -> double quotes (last resort)
+
+    Ordering matters. Single-quote conversion used to run first, which meant a
+    response that was merely missing a comma but contained an apostrophe -
+    `{"note": "don't exceed 100mg",}` - had every apostrophe rewritten into a
+    double quote before the trivially-fixable trailing comma was ever
+    addressed, and became unrepairable. The safe, targeted repairs now run
+    first and quote conversion is only reached if they were not enough.
+
     Args:
         raw: Raw string response from an LLM
-        
+
     Returns:
         Parsed dict
-        
+
     Raises:
         ValueError: If JSON cannot be repaired
     """
@@ -48,35 +55,23 @@ def repair_json(raw: str) -> dict:
     # Step 2: Extract JSON object from surrounding text
     text = _extract_json_object(text)
 
-    # Step 3: Try standard parse first
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
+    # Steps 3-7: try after each repair, cheapest and safest first.
+    repaired = text
+    for transform in (None,
+                      _fix_trailing_commas,
+                      _fix_unquoted_keys,
+                      _strip_comments,
+                      _fix_single_quotes):
+        if transform is not None:
+            repaired = transform(repaired)
+        try:
+            return json.loads(repaired)
+        except json.JSONDecodeError as e:
+            last_error = e
 
-    # Step 4: Fix single quotes
-    repaired = _fix_single_quotes(text)
-    try:
-        return json.loads(repaired)
-    except json.JSONDecodeError:
-        pass
-
-    # Step 5: Fix trailing commas
-    repaired = _fix_trailing_commas(repaired)
-    try:
-        return json.loads(repaired)
-    except json.JSONDecodeError:
-        pass
-
-    # Step 6: Fix unquoted keys
-    repaired = _fix_unquoted_keys(repaired)
-    try:
-        return json.loads(repaired)
-    except json.JSONDecodeError:
-        pass
-
-    # Step 7: Strip inline comments
-    repaired = _strip_comments(repaired)
+    # Final attempt: quote conversion may itself have introduced a trailing
+    # comma or unquoted key situation worth re-running.
+    repaired = _fix_trailing_commas(_fix_unquoted_keys(repaired))
     try:
         return json.loads(repaired)
     except json.JSONDecodeError as e:
@@ -105,11 +100,37 @@ def _extract_json_object(text: str) -> str:
     return text
 
 
+# A single-quoted run that sits in JSON *structural* position: preceded by
+# one of { [ , : and followed by one of : , } ]. Apostrophes inside prose
+# ("don't") are not in structural position and are therefore left alone.
+_SQ_STRUCTURAL = re.compile(
+    r"(?P<pre>[{\[,:]\s*)'(?P<val>[^'\"]*)'(?P<post>\s*[:,}\]])"
+)
+
+
 def _fix_single_quotes(text: str) -> str:
-    """Replace single quotes with double quotes (naive but effective)."""
-    # Only replace quotes that look like JSON delimiters
-    # This is imperfect but handles the 90% case from LLMs
-    return text.replace("'", '"')
+    """Convert single-quoted JSON tokens to double-quoted ones.
+
+    This used to be a blanket `text.replace("'", '"')`, which corrupted any
+    apostrophe in ordinary prose: `"patient's dose"` became `"patient"s dose"`,
+    turning a repairable response into an unparseable one. Conversion is now
+    restricted to quotes in JSON structural position.
+
+    Runs to a fixed point because adjacent tokens (`{'a': 'b'}`) share the
+    delimiters that bound each match.
+    """
+    previous = None
+    current = text
+    # Bounded so a pathological input cannot spin here.
+    for _ in range(20):
+        if current == previous:
+            break
+        previous = current
+        current = _SQ_STRUCTURAL.sub(
+            lambda m: f'{m.group("pre")}"{m.group("val")}"{m.group("post")}',
+            current,
+        )
+    return current
 
 
 def _fix_trailing_commas(text: str) -> str:

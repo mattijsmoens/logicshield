@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "logicshield"
-version = "1.0.1"
+version = "1.0.2"
 description = "Deterministic validation firewall for LLM outputs. Verify AI proposals against ground-truth state using deterministic rules. Zero dependencies."
 readme = "README.md"
 license = {file = "LICENSE"}
