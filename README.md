@@ -6,6 +6,8 @@ LogicShield validates AI-generated proposals against ground-truth state using de
 
 **Zero dependencies. Pure Python. Works with any LLM, any domain.**
 
+[![Patents Pending](https://img.shields.io/badge/patents-pending-brightgreen.svg)]()
+
 > LogicShield does not care what LLM you use, what domain you operate in, or what your data looks like. You define the rules. LogicShield enforces them.
 
 ---
