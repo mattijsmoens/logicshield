@@ -8,6 +8,7 @@ Each rule is a simple callable: given a proposal and the ground-truth state,
 return True (pass) or False (fail).
 """
 
+import math
 import re
 from typing import Any, Callable, Dict, Optional
 
@@ -44,7 +45,8 @@ class Rule:
         """
         try:
             passed = self._check(proposal, state)
-        except (KeyError, TypeError, ValueError, IndexError) as e:
+        except Exception as e:  # fail CLOSED: a non-dict proposal (p.get -> AttributeError)
+            # or any other rule error must FAIL the check, never abort validation / 500.
             return False, f"Rule '{self.name}' raised {type(e).__name__}: {e}"
 
         if passed:
@@ -54,7 +56,7 @@ class Rule:
         if self._error_template:
             try:
                 msg = self._error_template.format(proposal=proposal, state=state)
-            except (KeyError, IndexError):
+            except Exception:  # any format error (AttributeError/ValueError/...) -> literal
                 msg = self._error_template
         else:
             msg = f"Rule '{self.name}' failed."
@@ -94,6 +96,10 @@ class Rule:
         def check(p, s):
             val = p.get(key)
             if val is None:
+                return False
+            # FAIL CLOSED on non-numeric (incl. bool) and on NaN/Inf: a bare `val < min`
+            # lets the JSON literal NaN slip through (nan<min and nan>max are both False).
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
                 return False
             if min_val is not None and val < min_val:
                 return False
