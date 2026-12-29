@@ -8,9 +8,21 @@ Each rule is a simple callable: given a proposal and the ground-truth state,
 return True (pass) or False (fail).
 """
 
+import copy
 import math
 import re
 from typing import Any, Callable, Dict, Optional
+
+
+def _equal(left, right):
+    """JSON booleans are distinct from numbers, including in nested data."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left is right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(_equal(v, right[k]) for k, v in left.items())
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(_equal(a, b) for a, b in zip(left, right))
+    return left == right
 
 
 class Rule:
@@ -31,6 +43,8 @@ class Rule:
 
     def __init__(self, name: str, check: Callable[[Dict, Dict], bool],
                  error: str = ""):
+        if not isinstance(name, str) or not name.strip() or not callable(check):
+            raise ValueError("A rule needs a name and a callable check")
         self.name = name
         self._check = check
         self._error_template = error
@@ -47,10 +61,12 @@ class Rule:
             passed = self._check(proposal, state)
         except Exception as e:  # fail CLOSED: a non-dict proposal (p.get -> AttributeError)
             # or any other rule error must FAIL the check, never abort validation / 500.
-            return False, f"Rule '{self.name}' raised {type(e).__name__}: {e}"
+            return False, f"Rule '{self.name}' raised {type(e).__name__}."
 
-        if passed:
+        if passed is True:
             return True, ""
+        if passed is not False:
+            return False, f"Rule '{self.name}' did not return a boolean."
 
         # Build error message
         if self._error_template:
@@ -85,7 +101,8 @@ class Rule:
         type_name = expected_type.__name__ if isinstance(expected_type, type) else str(expected_type)
         return Rule(
             name=f"type_{key}",
-            check=lambda p, s: isinstance(p.get(key), expected_type),
+            check=lambda p, s: (key in p and isinstance(p[key], expected_type)
+                                and not (expected_type is int and isinstance(p[key], bool))),
             error=error or f"'{key}' must be of type {type_name}.",
         )
 
@@ -118,7 +135,7 @@ class Rule:
         """Proposal[key] must equal state[state_key]."""
         return Rule(
             name=f"equals_{key}",
-            check=lambda p, s: p.get(key) == s.get(state_key),
+            check=lambda p, s: key in p and state_key in s and _equal(p[key], s[state_key]),
             error=error or f"'{key}' must equal state['{state_key}'] ({{state[{state_key}]}}).",
         )
 
@@ -143,9 +160,10 @@ class Rule:
     @staticmethod
     def one_of(key: str, allowed: list, error: str = "") -> "Rule":
         """Proposal[key] must be one of the allowed values."""
+        allowed = copy.deepcopy(list(allowed))
         return Rule(
             name=f"oneof_{key}",
-            check=lambda p, s: p.get(key) in allowed,
+            check=lambda p, s: key in p and any(_equal(p[key], x) for x in allowed),
             error=error or f"'{key}' must be one of {allowed}.",
         )
 

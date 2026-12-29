@@ -16,7 +16,7 @@ LogicShield validates AI-generated proposals against ground-truth state using de
 
 LLMs are probabilistic. They hallucinate. In high-stakes domains (healthcare dosing, financial trading, industrial control, aerospace), a single hallucinated value can be catastrophic.
 
-LogicShield solves this by ensuring that no LLM output reaches production without passing deterministic, mathematically verifiable validation. The LLM proposes. LogicShield verifies. Nothing executes until truth is confirmed.
+LogicShield validates a structured proposal against your application state. Run validation before dispatch and permit only the checked proposal when the result is valid. The caller must enforce the decision.
 
 ---
 
@@ -111,7 +111,7 @@ Rule("custom_check",
 
 ## Immutable State
 
-LogicShield freezes the ground-truth state at validation time. The state cannot be modified during or after validation, preventing tampering between input anchoring and output verification.
+The current branch copies nested state and proposals before evaluating the rules. Every rule receives independent copies. A custom rule may change its own arguments without rewriting later inputs or caller data. The extra copies cost time and memory. Use plain JSON dictionaries, trusted checks and an explicit, nonempty policy. A check must return a boolean. Missing reference keys fail equality checks.
 
 ```python
 from logicshield import ImmutableState
@@ -126,17 +126,18 @@ del state["max_dose"]     # TypeError: ImmutableState cannot be modified.
 
 ## Verification Ledger
 
-Every validation produces a SHA-256 state hash. Use `compute_signature()` to generate a cryptographic proof that a specific proposal was validated against a specific state.
+The current branch records the state hash, an independent proposal, ordered rule results, a caller-supplied policy version, a UTC timestamp and a verdict. The legacy `signature` fingerprints the state hash and proposal. The new `decision_hash` also captures the verdict, rules, errors, version and time. Only the decision record changes with the timestamp.
 
 ```python
-from logicshield import compute_signature
+from logicshield import LogicShield, Rule
 
-result = shield.validate(proposal, state)
-if result.valid:
-    signature = compute_signature(result.state_hash, proposal)
-    # signature = SHA-256(state_hash + proposal_json)
-    # Any third party can re-run validation to verify this.
+policy = LogicShield([Rule.equals("room", "reserved")], policy_version="rooms-2")
+result = policy.validate({"room": "A"}, {"reserved": "A"})
+assert result.valid and result.matches_record()
+print(result.decision_hash)
 ```
+
+Anyone can recompute these unkeyed hashes. They help detect accidental edits. They cannot establish who validated a request or when it happened. Store records securely and keep the exact versioned rule code and original state for replay. Custom rules can read external data or change behavior. Use pure functions if decisions must be reproducible.
 
 ---
 
